@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
-import { Settings, Plus, Trash2, Upload, Church } from 'lucide-react';
+import { Settings, Plus, Trash2, Upload, Church, Pencil } from 'lucide-react';
 import type { Database } from '../lib/database.types';
 
 type ChurchRow = Database['public']['Tables']['churches']['Row'];
@@ -44,6 +44,15 @@ export function Setup() {
   const [bulkText, setBulkText] = useState('');
   const [bulkChurchId, setBulkChurchId] = useState('');
   const [bulkUploading, setBulkUploading] = useState(false);
+
+  const [editingZoneId, setEditingZoneId] = useState<string | null>(null);
+  const [editingMcId, setEditingMcId] = useState<string | null>(null);
+  const [zoneEditForm, setZoneEditForm] = useState({ name: '', description: '' });
+  const [mcEditForm, setMcEditForm] = useState({
+    name: '',
+    zone_id: '',
+    leader_name: '',
+  });
 
   useEffect(() => {
     loadChurches();
@@ -154,6 +163,75 @@ export function Setup() {
     } catch (error) {
       console.error('Error adding MC:', error);
       alert('Failed to add Missional Community');
+    }
+  };
+
+  const startEditZone = (zone: Zone) => {
+    setEditingZoneId(zone.id);
+    setZoneEditForm({ name: zone.name, description: zone.description || '' });
+    setEditingMcId(null);
+  };
+
+  const cancelEditZone = () => {
+    setEditingZoneId(null);
+    setZoneEditForm({ name: '', description: '' });
+  };
+
+  const handleUpdateZone = async (e: React.FormEvent, id: string) => {
+    e.preventDefault();
+    try {
+      const { error } = await supabase
+        .from('zones')
+        .update({
+          name: zoneEditForm.name.trim(),
+          description: zoneEditForm.description.trim(),
+        })
+        .eq('id', id);
+      if (error) throw error;
+      cancelEditZone();
+      loadData();
+    } catch (error) {
+      console.error('Error updating zone:', error);
+      alert('Failed to update zone');
+    }
+  };
+
+  const startEditMc = (mc: MC) => {
+    setEditingMcId(mc.id);
+    setMcEditForm({
+      name: mc.name,
+      zone_id: mc.zone_id,
+      leader_name: mc.leader_name || '',
+    });
+    setEditingZoneId(null);
+  };
+
+  const cancelEditMc = () => {
+    setEditingMcId(null);
+    setMcEditForm({ name: '', zone_id: '', leader_name: '' });
+  };
+
+  const handleUpdateMC = async (e: React.FormEvent, id: string) => {
+    e.preventDefault();
+    if (!mcEditForm.zone_id) {
+      alert('Please select a zone');
+      return;
+    }
+    try {
+      const { error } = await supabase
+        .from('missional_communities')
+        .update({
+          name: mcEditForm.name.trim(),
+          zone_id: mcEditForm.zone_id,
+          leader_name: mcEditForm.leader_name.trim(),
+        })
+        .eq('id', id);
+      if (error) throw error;
+      cancelEditMc();
+      loadData();
+    } catch (error) {
+      console.error('Error updating MC:', error);
+      alert('Failed to update Missional Community');
     }
   };
 
@@ -474,22 +552,70 @@ export function Setup() {
 
         <div className="space-y-2">
           {zones.map((zone) => (
-            <div
-              key={zone.id}
-              className="flex items-center justify-between p-4 bg-gray-50 rounded-lg"
-            >
-              <div>
-                <h3 className="font-semibold text-gray-800">{zone.name}</h3>
-                {zone.description && (
-                  <p className="text-sm text-gray-600">{zone.description}</p>
-                )}
-              </div>
-              <button
-                onClick={() => handleDeleteZone(zone.id)}
-                className="text-red-600 hover:text-red-800 transition-colors"
-              >
-                <Trash2 className="w-5 h-5" />
-              </button>
+            <div key={zone.id} className="p-4 bg-gray-50 rounded-lg">
+              {editingZoneId === zone.id ? (
+                <form onSubmit={(e) => handleUpdateZone(e, zone.id)} className="space-y-3">
+                  <input
+                    type="text"
+                    placeholder="Zone name"
+                    required
+                    value={zoneEditForm.name}
+                    onChange={(e) =>
+                      setZoneEditForm({ ...zoneEditForm, name: e.target.value })
+                    }
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Description (optional)"
+                    value={zoneEditForm.description}
+                    onChange={(e) =>
+                      setZoneEditForm({ ...zoneEditForm, description: e.target.value })
+                    }
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  />
+                  <div className="flex gap-2">
+                    <button
+                      type="submit"
+                      className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors"
+                    >
+                      Save
+                    </button>
+                    <button
+                      type="button"
+                      onClick={cancelEditZone}
+                      className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="font-semibold text-gray-800">{zone.name}</h3>
+                    {zone.description && (
+                      <p className="text-sm text-gray-600">{zone.description}</p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => startEditZone(zone)}
+                      className="text-blue-600 hover:text-blue-800 transition-colors"
+                      title="Edit zone"
+                    >
+                      <Pencil className="w-5 h-5" />
+                    </button>
+                    <button
+                      onClick={() => handleDeleteZone(zone.id)}
+                      className="text-red-600 hover:text-red-800 transition-colors"
+                      title="Delete zone"
+                    >
+                      <Trash2 className="w-5 h-5" />
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           ))}
           {zones.length === 0 && (
@@ -573,23 +699,86 @@ export function Setup() {
 
         <div className="space-y-2">
           {mcs.map((mc) => (
-            <div
-              key={mc.id}
-              className="flex items-center justify-between p-4 bg-gray-50 rounded-lg"
-            >
-              <div>
-                <h3 className="font-semibold text-gray-800">{mc.name}</h3>
-                <p className="text-sm text-gray-600">
-                  Zone: {mc.zones?.name || 'Unknown'}
-                  {mc.leader_name && ` • Leader: ${mc.leader_name}`}
-                </p>
-              </div>
-              <button
-                onClick={() => handleDeleteMC(mc.id)}
-                className="text-red-600 hover:text-red-800 transition-colors"
-              >
-                <Trash2 className="w-5 h-5" />
-              </button>
+            <div key={mc.id} className="p-4 bg-gray-50 rounded-lg">
+              {editingMcId === mc.id ? (
+                <form onSubmit={(e) => handleUpdateMC(e, mc.id)} className="space-y-3">
+                  <input
+                    type="text"
+                    placeholder="MC name"
+                    required
+                    value={mcEditForm.name}
+                    onChange={(e) =>
+                      setMcEditForm({ ...mcEditForm, name: e.target.value })
+                    }
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
+                  />
+                  <select
+                    required
+                    value={mcEditForm.zone_id}
+                    onChange={(e) =>
+                      setMcEditForm({ ...mcEditForm, zone_id: e.target.value })
+                    }
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
+                  >
+                    <option value="">Select zone</option>
+                    {zones.map((zone) => (
+                      <option key={zone.id} value={zone.id}>
+                        {zone.name}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    placeholder="Leader name (optional)"
+                    value={mcEditForm.leader_name}
+                    onChange={(e) =>
+                      setMcEditForm({ ...mcEditForm, leader_name: e.target.value })
+                    }
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
+                  />
+                  <div className="flex gap-2">
+                    <button
+                      type="submit"
+                      className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors"
+                    >
+                      Save
+                    </button>
+                    <button
+                      type="button"
+                      onClick={cancelEditMc}
+                      className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="font-semibold text-gray-800">{mc.name}</h3>
+                    <p className="text-sm text-gray-600">
+                      Zone: {mc.zones?.name || 'Unknown'}
+                      {mc.leader_name && ` • Leader: ${mc.leader_name}`}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => startEditMc(mc)}
+                      className="text-green-600 hover:text-green-800 transition-colors"
+                      title="Edit MC"
+                    >
+                      <Pencil className="w-5 h-5" />
+                    </button>
+                    <button
+                      onClick={() => handleDeleteMC(mc.id)}
+                      className="text-red-600 hover:text-red-800 transition-colors"
+                      title="Delete MC"
+                    >
+                      <Trash2 className="w-5 h-5" />
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           ))}
           {mcs.length === 0 && (
